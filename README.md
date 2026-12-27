@@ -62,6 +62,12 @@ Version and build number come from the `VERSION` and `BUILD` files.
   claude.ai link it is pre-filled. ⌘D saves whatever page the current pane has navigated to (for example an
   artifact opened from the library). **Rename** by double-clicking the name (or right-click → Rename).
   **Edit Link…** is in the right-click menu. Drag rows to reorder.
+- **Merged artifacts.** When an artifact is folded into another one (the Daily todo list became the "Left for
+  today" section of the Morning brief on Dec 23, 2026), its entry is pointed at the new page on the next launch,
+  or dropped if the new page is already listed, and the sync never brings the old one back.
+- **Chat links open in the Claude app.** A link to `claude.ai/messages` (the main chat; the Morning brief's
+  "Open main chat" buttons) opens in the Claude desktop app through its `claude://` scheme instead of in the
+  pane. Without the Claude app installed the link opens in the pane as before.
 - **Sign in once.** All web views share the app's persistent WebKit data store, so one claude.ai sign-in covers
   every page and survives relaunches. Sign-in popups (Google) open in their own window and close themselves.
   The app never fills in credentials; you type them.
@@ -114,7 +120,10 @@ not grey it out; `build.sh` falls back to a classic `.icns` if `actool` is unava
 - The web views present a Safari user agent, as Float does, because Google's sign-in refuses embedded browsers
   it does not recognize.
 - `target=_blank` links open in the same pane; only scripted popups get a window, so sign-in flows that need
-  `window.opener` still work.
+  `window.opener` still work. Clicked links to `claude.ai/messages` are rewritten to
+  `claude://claude.ai/messages?…` and handed to the Claude desktop app, which routes a claude.ai path it does not
+  treat specially to the same page in its main window.
+- Merged artifacts are listed in `PageStore.retiredPages`; the migration runs on every launch and is idempotent.
 - The global shortcut is a Carbon `RegisterEventHotKey`, so it needs no Accessibility permission and no
   Hammerspoon entry.
 - The updater replaces the bundle by moving the old one aside and the new one in; the running process keeps

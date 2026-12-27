@@ -49,13 +49,12 @@ struct Page: Codable, Equatable {
 
 /// The saved list. Lives in ~/Library/Application Support/Artifact Hub/pages.json as readable JSON.
 final class PageStore {
-    /// The pages a fresh install starts with: every artifact in the account as of Dec 23, 2026, the three
+    /// The pages a fresh install starts with: every artifact in the account as of Dec 23, 2026, the two
     /// daily ones first. Raise `seedVersion` when adding to this list: an existing install then appends the
     /// entries whose link it does not have yet, without touching the user's own additions, names or order.
     static let seedVersion = 2
     static let starterPages: [(String, String)] = [
         ("Morning brief", "https://claude.ai/artifact/M5KP2ho9oB2kDEKDoXpC9f"),
-        ("Daily todo", "https://claude.ai/artifact/SpnUDkj5gQCr6FkhC5QJZF"),
         ("Weekly review", "https://claude.ai/artifact/8PvuTWfygbBcwK2W3aA6Ci"),
         ("All artifacts", "https://claude.ai/artifacts"),
         ("Expense filer", "https://claude.ai/artifact/PQoVxu5sBpKBtkK34jTMh8"),
@@ -88,6 +87,15 @@ final class PageStore {
         ("Critical Care Time Builder", "https://claude.ai/artifact/S7vKksC1t9NNxbmq53AtaQ"),
         ("ED End-of-Note Builder", "https://claude.ai/artifact/5FYfDeKfrkjo6ZeGBxrk6L"),
     ]
+    /// Artifacts that were merged into another one and no longer refresh: old link -> the page that replaced
+    /// it. On every launch an entry with the old link is pointed at the new one (and renamed, if it still
+    /// has its starter name), or dropped when the new page is already listed. The old link is remembered as
+    /// removed so the artifact sync never brings the dead page back.
+    static let retiredPages: [(oldURL: String, oldName: String, newURL: String, newName: String)] = [
+        // Dec 23, 2026: the Daily todo list became the "Left for today" section of the Morning brief.
+        ("https://claude.ai/artifact/SpnUDkj5gQCr6FkhC5QJZF", "Daily todo",
+         "https://claude.ai/artifact/M5KP2ho9oB2kDEKDoXpC9f", "Morning brief"),
+    ]
     let file: URL
     private(set) var pages: [Page] = []
 
@@ -115,6 +123,28 @@ final class PageStore {
             }
             UserDefaults.standard.set(PageStore.seedVersion, forKey: "SeedVersion")
         }
+        migrateRetiredPages()
+    }
+
+    /// Points entries for merged artifacts (`retiredPages`) at their replacement, or drops them when the
+    /// replacement is already listed, and blocks the old link from the sync. Safe to run on every launch.
+    private func migrateRetiredPages() {
+        var changed = false
+        for retired in PageStore.retiredPages {
+            if !removed.contains(retired.oldURL) { removed.insert(retired.oldURL); saveRemoved() }
+            while let i = pages.firstIndex(where: { $0.url == retired.oldURL }) {
+                if pages.contains(where: { $0.url == retired.newURL }) {
+                    log("dropped \(pages[i].name): its artifact was merged into \(retired.newName), which is already listed")
+                    pages.remove(at: i)
+                } else {
+                    if pages[i].name == retired.oldName { pages[i].name = retired.newName }
+                    pages[i].url = retired.newURL
+                    log("pointed \(pages[i].name) at \(retired.newName): its old artifact was merged into it")
+                }
+                changed = true
+            }
+        }
+        if changed { save() }
     }
 
     func save() {
@@ -328,7 +358,7 @@ final class HubController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
             config = WKWebViewConfiguration()
             config.websiteDataStore = .default()   // persistent and shared: one sign-in for every page
             config.preferences.javaScriptCanOpenWindowsAutomatically = true
-            config.preferences.isElementFullscreenEnabled = true
+            if #available(macOS 12.3, *) { config.preferences.isElementFullscreenEnabled = true }
         }
         let v = WKWebView(frame: frame, configuration: config)
         v.autoresizingMask = [.width, .height]
@@ -766,6 +796,36 @@ final class HubController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         }
     }
 
+    // MARK: links that belong to the Claude app
+
+    /// The claude:// deep link that opens `url` in the Claude desktop app, for the claude.ai pages that are a
+    /// chat rather than an artifact (today: claude.ai/messages, the main chat, which the Morning brief links
+    /// to). Nil when the link is anything else or the Claude app is not installed, so the page stays in the pane.
+    func claudeAppURL(for url: URL) -> URL? {
+        guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = url.host?.lowercased(), host == "claude.ai" || host == "www.claude.ai" else { return nil }
+        let path = url.path
+        guard path == "/messages" || path.hasPrefix("/messages/") else { return nil }
+        guard NSWorkspace.shared.urlForApplication(toOpen: URL(string: "claude://")!) != nil else { return nil }
+        // The app reads claude://claude.ai/<path>?<query> as the matching claude.ai page.
+        var parts = URLComponents()
+        parts.scheme = "claude"
+        parts.host = "claude.ai"
+        parts.path = path
+        parts.query = url.query
+        parts.fragment = url.fragment
+        return parts.url
+    }
+
+    /// Hands a link to the Claude desktop app. False when it is not one of the app's links.
+    @discardableResult
+    func openInClaudeApp(_ url: URL) -> Bool {
+        guard let deepLink = claudeAppURL(for: url) else { return false }
+        log("opening in the Claude app: \(url.absoluteString)")
+        NSWorkspace.shared.open(deepLink)
+        return true
+    }
+
     // MARK: WKNavigationDelegate
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
@@ -774,6 +834,11 @@ final class HubController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         if let url = navigationAction.request.url, let scheme = url.scheme?.lowercased(),
            !["http", "https", "about", "blob", "data", "javascript"].contains(scheme) {
             NSWorkspace.shared.open(url)
+            decisionHandler(.cancel)
+            return
+        }
+        // A clicked link to the main chat (claude.ai/messages) opens in the Claude app, not in the pane.
+        if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url, openInClaudeApp(url) {
             decisionHandler(.cancel)
             return
         }
@@ -810,6 +875,7 @@ final class HubController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         // A plain link with target=_blank opens in the same pane; a scripted popup (Google sign-in uses one)
         // gets its own window that WebKit can talk back to.
         if navigationAction.navigationType == .linkActivated {
+            if let url = navigationAction.request.url, openInClaudeApp(url) { return nil }
             webView.load(navigationAction.request)
             return nil
         }
