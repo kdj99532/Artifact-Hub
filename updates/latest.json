@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "build": 3,
+  "build": 4,
   "url": "https://raw.githubusercontent.com/kdj99532/Artifact-Hub/main/updates/Artifact-Hub.zip",
-  "notes": "Daily todo merged into Morning brief; chat links open in the Claude app"
+  "notes": "Sign-in: disable in-app WebAuthn so the passkey screen no longer blocks login; falls through to email code or password"
 }

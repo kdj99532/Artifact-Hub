@@ -24,6 +24,24 @@ let appName = "Artifact Hub"
 // views present themselves as Safari, which is the engine they actually are.
 let safariUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
 
+// claude.ai and Google offer a local passkey this WKWebView cannot perform: it needs the restricted
+// "web-browser.public-key-credential" entitlement Apple grants only to shipping browsers, so the attempt
+// dead-ends on a "Sign in failed" passkey window. Advertise no WebAuthn support (which is true here) so the
+// sign-in falls straight through to the email code or password, which do work in-app. Injected at document
+// start in every frame of every web view, including the Google sign-in popup.
+let webAuthnOffScript = """
+(function () {
+  try { Object.defineProperty(window, 'PublicKeyCredential', { value: undefined, configurable: true }); } catch (e) {}
+  try {
+    if (navigator.credentials) {
+      var nope = function () { return Promise.reject(new DOMException('WebAuthn is unavailable in Artifact Hub', 'NotSupportedError')); };
+      navigator.credentials.get = nope;
+      navigator.credentials.create = nope;
+    }
+  } catch (e) {}
+})();
+"""
+
 // MARK: - log
 
 let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/\(appName).log")
@@ -360,6 +378,9 @@ final class HubController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
             config.preferences.javaScriptCanOpenWindowsAutomatically = true
             if #available(macOS 12.3, *) { config.preferences.isElementFullscreenEnabled = true }
         }
+        config.userContentController.addUserScript(WKUserScript(source: webAuthnOffScript,
+                                                                injectionTime: .atDocumentStart,
+                                                                forMainFrameOnly: false))
         let v = WKWebView(frame: frame, configuration: config)
         v.autoresizingMask = [.width, .height]
         v.customUserAgent = safariUA
