@@ -19,10 +19,10 @@ WORK="$(mktemp -d)"
 APP="$WORK/Artifact Hub.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # Both slices compile at once; each takes a few minutes on this Mac.
-swiftc -O -target x86_64-apple-macosx12.0 -o "$WORK/x86_64" ArtifactHub.swift \
-  -framework Cocoa -framework WebKit -framework Carbon -framework ServiceManagement &
-swiftc -O -target arm64-apple-macosx12.0 -o "$WORK/arm64" ArtifactHub.swift \
-  -framework Cocoa -framework WebKit -framework Carbon -framework ServiceManagement &
+SRC=(ArtifactHub.swift CalendarService.swift Planner.swift)
+FRAMEWORKS=(-framework Cocoa -framework WebKit -framework Carbon -framework ServiceManagement -framework SwiftUI -framework EventKit)
+swiftc -O -target x86_64-apple-macosx12.0 -o "$WORK/x86_64" "${SRC[@]}" "${FRAMEWORKS[@]}" &
+swiftc -O -target arm64-apple-macosx12.0 -o "$WORK/arm64" "${SRC[@]}" "${FRAMEWORKS[@]}" &
 wait
 lipo -create "$WORK/x86_64" "$WORK/arm64" -output "$APP/Contents/MacOS/Artifact Hub"
 
@@ -74,6 +74,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Web pages you open in Artifact Hub can record audio when you start them.</string>
   <key>NSCameraUsageDescription</key><string>Web pages you open in Artifact Hub can use the camera when you start it.</string>
+  <key>NSCalendarsUsageDescription</key><string>Artifact Hub shows your calendar events alongside your tasks on the daily timeline.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Artifact Hub shows your calendar events alongside your tasks on the daily timeline.</string>
 </dict>
 </plist>
 PLIST

@@ -252,6 +252,8 @@ final class HubController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     var hotKeyRef: EventHotKeyRef?
     lazy var updater = Updater(controller: self)
     let dragType = NSPasteboard.PasteboardType("com.kaelin.artifacthub.row")
+    /// Top-level switch: Today (the Sorted-style planner) and Pages (the artifact viewer).
+    let tabController = NSTabViewController()
 
     var currentPage: Page? { currentID.flatMap { id in store.pages.first { $0.id == id } } }
     var currentWebView: WKWebView? { currentID.flatMap { webViews[$0] } }
@@ -321,7 +323,20 @@ final class HubController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         split.addSplitViewItem(paneItem)
         split.view.frame = NSRect(x: 0, y: 0, width: 1240, height: 820)
         split.splitView.autosaveName = "ArtifactHubSplit"
-        window.contentViewController = split
+
+        // Two tabs: Today (the Sorted-style daily planner — iCal events + tasks
+        // in one timeline) and Pages (the artifact viewer, this split). The app
+        // opens on Today; Pages keeps everything Artifact Hub already did.
+        let plannerVC = makePlannerViewController(onOpenPage: { [weak self] name, url in
+            self?.openArtifactPage(name: name, url: url)
+        })
+        tabController.tabStyle = .segmentedControlOnTop
+        let todayItem = NSTabViewItem(viewController: plannerVC); todayItem.label = "Today"
+        let pagesItem = NSTabViewItem(viewController: split);      pagesItem.label = "Pages"
+        tabController.addTabViewItem(todayItem)
+        tabController.addTabViewItem(pagesItem)
+        tabController.selectedTabViewItemIndex = 0
+        window.contentViewController = tabController
 
         let toolbar = NSToolbar(identifier: "ArtifactHubToolbar")
         toolbar.delegate = self
@@ -361,6 +376,19 @@ final class HubController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         window.subtitle = URL(string: page.url)?.host ?? ""
         updateEmptyState()
         if let v = webViews[page.id], tableView.window?.firstResponder !== tableView { window.makeFirstResponder(v) }
+    }
+
+    /// Open a claude.ai artifact link from a planner task: switch to the Pages
+    /// tab and show it (selecting it in the list if it is already saved, else
+    /// opening it in the pane without adding it to the list).
+    func openArtifactPage(name: String, url: String) {
+        tabController.selectedTabViewItemIndex = 1
+        if let existing = store.pages.first(where: { $0.url == url }), let row = store.index(of: existing.id) {
+            tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        } else {
+            show(Page(id: UUID(), name: name, url: url))
+        }
+        window.makeKeyAndOrderFront(nil)
     }
 
     func updateEmptyState() {
@@ -1202,17 +1230,26 @@ func buildMenu(_ c: HubController) -> NSMenu {
 }
 
 // MARK: - main
+//
+// Wrapped in @main: top-level executable statements are only allowed in a file
+// named main.swift, and the app is now compiled from several files
+// (ArtifactHub.swift + CalendarService.swift + Planner.swift).
 
-log("---- \(appName) \(Updater.currentVersion) (build \(Updater.currentBuild)) starting from \(Bundle.main.bundlePath) ----")
-let app = NSApplication.shared
-app.setActivationPolicy(.regular)
-let controller = HubController()
-HubController.shared = controller
-app.delegate = controller
-app.mainMenu = buildMenu(controller)
-controller.registerHotKey()
-controller.window.makeKeyAndOrderFront(nil)
-app.activate(ignoringOtherApps: true)
-if CommandLine.arguments.contains("--no-updates") { log("updates disabled by --no-updates") } else { controller.updater.start() }
-if CommandLine.arguments.contains("--no-sync") { log("artifact sync disabled by --no-sync") } else { controller.startArtifactSync() }
-app.run()
+@main
+enum ArtifactHubApp {
+    static func main() {
+        log("---- \(appName) \(Updater.currentVersion) (build \(Updater.currentBuild)) starting from \(Bundle.main.bundlePath) ----")
+        let app = NSApplication.shared
+        app.setActivationPolicy(.regular)
+        let controller = HubController()
+        HubController.shared = controller
+        app.delegate = controller
+        app.mainMenu = buildMenu(controller)
+        controller.registerHotKey()
+        controller.window.makeKeyAndOrderFront(nil)
+        app.activate(ignoringOtherApps: true)
+        if CommandLine.arguments.contains("--no-updates") { log("updates disabled by --no-updates") } else { controller.updater.start() }
+        if CommandLine.arguments.contains("--no-sync") { log("artifact sync disabled by --no-sync") } else { controller.startArtifactSync() }
+        app.run()
+    }
+}

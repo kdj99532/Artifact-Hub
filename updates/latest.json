@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "build": 4,
+  "build": 5,
   "url": "https://raw.githubusercontent.com/kdj99532/Artifact-Hub/main/updates/Artifact-Hub.zip",
-  "notes": "Sign-in: disable in-app WebAuthn so the passkey screen no longer blocks login; falls through to email code or password"
+  "notes": "Today planner: a Sorted-3-style daily timeline showing your tasks and your Mac's Calendar (iCal) events for each day in one place. The artifact viewer is now the Pages tab."
 }

@@ -1,7 +1,9 @@
 # Artifact Hub
 
-A small Mac app that keeps your claude.ai artifact pages one click away: a sidebar of saved pages on the
-left, the chosen page on the right. Separate from Float; nothing in Float is touched.
+A Mac app with two tabs. **Today** is a Sorted-3-style daily planner: your tasks and your Mac's Calendar
+(iCal) events for the day, together on one timeline. **Pages** keeps your claude.ai artifact pages one
+click away: a sidebar of saved pages on the left, the chosen page on the right. The app opens on Today.
+Separate from Float; nothing in Float is touched.
 
 ## Install on another Mac (Brittney)
 
@@ -48,6 +50,20 @@ rebuilding. Requires Xcode command-line tools (`swiftc`, `actool`, `lipo`). Test
 Version and build number come from the `VERSION` and `BUILD` files.
 
 ## What it does
+
+### Today — the planner
+
+- **One timeline per day.** A horizontal day strip and a Monday-first mini-month on the left; the selected
+  day's hero card, Calendar events and tasks on the right. Everything due on a day is in one place.
+- **Tasks.** Add with the toolbar/header **+**: title, list, an optional time, a colour and notes, and an
+  optional link. Tap a task to open its detail (Mark done / Edit / Delete); tap the circle to check it off.
+  Tasks are saved natively in `~/Library/Application Support/Artifact Hub/tasks.json`.
+- **iCal events.** Click **Connect Calendar** (once) to let the app read your Mac's Calendar through EventKit.
+  Every event on the day then shows above your tasks, coloured by its calendar, with "Open in Calendar".
+  **Calendars…** chooses which calendars appear. The app only reads the calendar; it never changes it.
+- **Task links open in the Hub.** A task whose link is a claude.ai artifact opens that page in the Pages tab.
+
+### Pages — the artifact viewer
 
 - **Sidebar list** of saved pages, each a name plus a link. Click one to show it. Each page keeps its own web
   view once opened, so switching back is instant.
